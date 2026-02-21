@@ -1,0 +1,211 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ポケモン種族値クイズ - 地方除外設定版</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        body { font-family: 'Helvetica Neue', Arial, 'Hiragino Kaku Gothic ProN', sans-serif; background-color: #1a1a2e; color: white; display: flex; flex-direction: column; align-items: center; justify-content: center; height: 100vh; margin: 0; overflow: hidden; }
+        
+        .settings-area { margin-bottom: 8px; background: #16213e; padding: 10px 15px; border-radius: 12px; border: 1px solid #4ecca3; display: flex; flex-direction: column; gap: 8px; font-size: 11px; max-width: 900px; }
+        .settings-title { font-weight: bold; color: #4ecca3; text-align: center; margin-bottom: 2px; font-size: 12px; }
+        .region-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 5px; }
+        .region-item { display: flex; align-items: center; gap: 3px; cursor: pointer; color: #bdc3c7; }
+        .region-item input:checked + span { color: #e94560; font-weight: bold; } /* 除外された地方を赤く強調 */
+        
+        .control-group { display: flex; justify-content: center; gap: 15px; border-top: 1px solid rgba(78,204,163,0.3); padding-top: 5px; }
+        select { padding: 2px; border-radius: 4px; background: #0f3460; color: white; border: 1px solid #4ecca3; font-size: 11px; }
+
+        .container { width: 920px; max-height: 75vh; background: #16213e; padding: 20px; border-radius: 20px; box-shadow: 0 10px 30px rgba(0,0,0,0.5); border: 1px solid #0f3460; display: flex; gap: 20px; }
+        .data-section { flex: 1.2; display: flex; flex-direction: column; align-items: center; border-right: 1px solid #0f3460; padding-right: 20px; }
+        .chart-container { position: relative; height: 160px; width: 160px; margin-bottom: 8px; display: flex; align-items: center; justify-content: center; }
+        .stats-values { display: grid; grid-template-columns: repeat(6, 1fr); gap: 4px; width: 100%; background: rgba(15, 52, 96, 0.8); padding: 8px; border-radius: 10px; border: 1px solid #4ecca3; }
+        .stat-item { display: flex; flex-direction: column; text-align: center; }
+        .label { font-size: 10px; color: #4ecca3; font-weight: bold; }
+        .value { font-size: 14px; color: #fff; font-weight: bold; }
+        .total-area { margin-top: 5px; width: 100%; text-align: right; }
+        .total-value { font-size: 18px; color: #fff; font-weight: bold; border-bottom: 2px solid #e94560; margin-left: 8px; }
+        .action-section { flex: 1; display: flex; flex-direction: column; justify-content: center; align-items: center; }
+        #poke-img-container { height: 170px; width: 170px; display: flex; align-items: center; justify-content: center; background: rgba(255,255,255,0.05); border-radius: 15px; margin-bottom: 15px; border: 1px dashed #4ecca3; position: relative; }
+        #poke-img { max-height: 150px; max-width: 150px; display: none; filter: drop-shadow(0 0 10px rgba(78,204,163,0.5)); z-index: 2; }
+        .loading-spinner { position: absolute; border: 3px solid rgba(255,255,255,0.1); border-top: 3px solid #4ecca3; border-radius: 50%; width: 25px; height: 25px; animation: spin 1s linear infinite; }
+        @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
+        .hint-container { display: grid; grid-template-columns: repeat(3, 1fr); gap: 5px; width: 100%; margin-top: 10px; }
+        .hint-btn { background: #0f3460; color: #4ecca3; border: 1px solid #4ecca3; padding: 4px; border-radius: 6px; font-size: 10px; cursor: pointer; }
+        .hint-text { font-size: 11px; color: #e94560; margin-top: 2px; min-height: 14px; font-weight: bold; text-align: center; }
+        input[type="text"] { width: 90%; padding: 10px; font-size: 16px; border-radius: 8px; border: none; margin-bottom: 10px; text-align: center; background: #eee; color: #333; outline: none; }
+        .main-btn { flex: 1; padding: 10px; font-size: 14px; cursor: pointer; border: none; border-radius: 8px; font-weight: bold; }
+        #feedback-area { margin-top: 5px; text-align: center; height: 60px; }
+        #feedback { font-size: 16px; font-weight: bold; }
+        #correct-name { font-size: 20px; color: #fff; font-weight: bold; }
+        .mini-btn { padding: 2px 8px; font-size: 10px; background: #4ecca3; color: #1a1a2e; border: none; border-radius: 4px; cursor: pointer; font-weight: bold; }
+        @media (max-width: 800px) { body { overflow-y: auto; height: auto; } .container { flex-direction: column; width: 95%; height: auto; } .region-grid { grid-template-columns: repeat(3, 1fr); } }
+    </style>
+</head>
+<body>
+
+<div class="settings-area">
+    <div class="settings-title">❌ 除外する地方を選択（チェックで出題されなくなります）</div>
+    <div class="region-grid" id="region-checkboxes">
+        </div>
+    <div class="control-group">
+        <button class="mini-btn" style="background:#e94560; color:white;" onclick="setAllExclusions(true)">全除外</button>
+        <button class="mini-btn" onclick="setAllExclusions(false)">除外なし(全対象)</button>
+        <div class="setting-group"><label>進化：</label><select id="evolve-select" onchange="nextQuestion()"><option value="all">すべて</option><option value="final">最終進化のみ</option></select></div>
+        <div class="setting-group"><label>姿：</label><select id="variety-select" onchange="nextQuestion()"><option value="no">含めない</option><option value="yes">含める</option></select></div>
+    </div>
+</div>
+
+<div class="container">
+    <div class="data-section">
+        <h2 id="gen-title" style="margin: 0 0 8px 0; font-size: 15px;">全国図鑑 No. ？？？</h2>
+        <div class="chart-container"><div id="loader" class="loading-spinner"></div><canvas id="statChart"></canvas></div>
+        <div class="stats-values">
+            <div class="stat-item"><span class="label">H</span><span id="h-val" class="value">-</span></div>
+            <div class="stat-item"><span class="label">A</span><span id="a-val" class="value">-</span></div>
+            <div class="stat-item"><span class="label">B</span><span id="b-val" class="value">-</span></div>
+            <div class="stat-item"><span class="label">C</span><span id="c-val" class="value">-</span></div>
+            <div class="stat-item"><span class="label">D</span><span id="d-val" class="value">-</span></div>
+            <div class="stat-item"><span class="label">S</span><span id="s-val" class="value">-</span></div>
+        </div>
+        <div class="total-area"><span class="label">合計種族値:</span><span id="total-val" class="total-value">-</span></div>
+        <div class="hint-container">
+            <div style="display:flex; flex-direction:column;"><button class="hint-btn" onclick="toggleHint('region')">地方を表示</button><div id="hint-region" class="hint-text"></div></div>
+            <div style="display:flex; flex-direction:column;"><button class="hint-btn" onclick="toggleHint('type')">タイプを表示</button><div id="hint-type" class="hint-text"></div></div>
+            <div style="display:flex; flex-direction:column;"><button class="hint-btn" onclick="toggleHint('ability')">特性を表示</button><div id="hint-ability" class="hint-text"></div></div>
+        </div>
+    </div>
+    <div class="action-section">
+        <div id="poke-img-container"><img id="poke-img" src="" alt="正解画像"></div>
+        <input type="text" id="answer-input" placeholder="名前を入力" onkeypress="if(event.key==='Enter') handleEnter()">
+        <div style="display: flex; gap: 10px; width: 100%;"><button id="check-btn" class="main-btn" style="background: #e94560; color: white;" onclick="checkAnswer()">回答</button><button id="next-btn" class="main-btn" style="background: #4ecca3; color: #1a1a2e;" onclick="handleNext()">答えを見る</button></div>
+        <div id="feedback-area"><div id="feedback"></div><div id="correct-name"></div></div>
+    </div>
+</div>
+
+<script>
+    let currentPoke = null; let myChart = null; let isAnswered = false;
+    const regionData = [
+        {id:'kanto', name:'カントー', min:1, max:151}, {id:'johto', name:'ジョウト', min:152, max:251},
+        {id:'hoenn', name:'ホウエン', min:252, max:386}, {id:'sinnoh', name:'シンオウ', min:387, max:493},
+        {id:'unova', name:'イッシュ', min:494, max:649}, {id:'kalos', name:'カロス', min:650, max:721},
+        {id:'alola', name:'アローラ', min:722, max:809}, {id:'galar', name:'ガラル', min:810, max:898},
+        {id:'hisui', name:'ヒスイ', min:899, max:905}, {id:'paldea', name:'パルデア', min:906, max:1010}
+    ];
+    const typeTranslations = { normal:"ノーマル", fire:"ほのお", water:"みず", electric:"でんき", grass:"くさ", ice:"こおり", fighting:"かくとう", poison:"どく", ground:"じめん", flying:"ひこう", psychic:"エスパー", bug:"むし", rock:"いわ", ghost:"ゴースト", dragon:"ドラゴン", steel:"はがね", dark:"あく", fairy:"フェアリー" };
+
+    const checkboxArea = document.getElementById('region-checkboxes');
+    regionData.forEach(r => {
+        const label = document.createElement('label');
+        label.className = 'region-item';
+        label.innerHTML = `<input type="checkbox" value="${r.id}" onchange="nextQuestion()"> <span>${r.name}</span>`;
+        checkboxArea.appendChild(label);
+    });
+
+    function setAllExclusions(val) {
+        document.querySelectorAll('#region-checkboxes input').forEach(cb => cb.checked = val);
+        nextQuestion();
+    }
+
+    function getRegionName(id) { 
+        if(id > 10000) return "特殊フォルム"; 
+        const r = regionData.find(reg => id >= reg.min && id <= reg.max);
+        return r ? r.name + "地方" : "不明";
+    }
+
+    async function nextQuestion() {
+        isAnswered = false; toggleLoader(true);
+        document.getElementById('gen-title').innerText = "全国図鑑 No. ？？？";
+        document.getElementById('feedback').innerText = ""; document.getElementById('correct-name').innerText = "";
+        document.getElementById('answer-input').value = ""; document.getElementById('poke-img').style.display = "none";
+        document.querySelectorAll('.hint-text').forEach(el => el.innerText = "");
+
+        // チェックされている（除外したい）地方を取得
+        const excludedRegions = Array.from(document.querySelectorAll('#region-checkboxes input:checked')).map(cb => cb.value);
+        
+        // 除外されていない地方をターゲットにする
+        const targetRanges = regionData.filter(r => !excludedRegions.includes(r.id));
+
+        // すべて除外されていたら警告を出してリセット
+        if(targetRanges.length === 0) {
+            alert("すべての地方を除外すると問題が出せません！全対象に戻します。");
+            setAllExclusions(false);
+            return;
+        }
+
+        const useVariety = document.getElementById('variety-select').value === "yes";
+        let targetId;
+
+        if(useVariety && Math.random() < 0.25) { // 特殊姿を混ぜる
+            targetId = Math.floor(Math.random() * 275) + 10001;
+        } else {
+            const randomRange = targetRanges[Math.floor(Math.random() * targetRanges.length)];
+            targetId = Math.floor(Math.random() * (randomRange.max - randomRange.min + 1)) + randomRange.min;
+        }
+
+        try {
+            const res = await fetch(`https://pokeapi.co/api/v2/pokemon/${targetId}`).then(r => r.json());
+            const speciesRes = await fetch(res.species.url).then(r => r.json());
+
+            if(document.getElementById('evolve-select').value === "final") {
+                const evoData = await fetch(speciesRes.evolution_chain.url).then(r => r.json());
+                if(!isFinal(evoData.chain, speciesRes.name) && targetId < 10000) return nextQuestion();
+            }
+
+            let jpName = (speciesRes.names.find(n => n.language.name === "ja-Hrkt") || speciesRes.names.find(n => n.language.name === "ja")).name;
+            if(res.name.includes("-mega")) jpName = "メガ" + jpName;
+            if(res.name.includes("-alola")) jpName = jpName + "(アローラ)";
+            if(res.name.includes("-galar")) jpName = jpName + "(ガラル)";
+            if(res.name.includes("-primal")) jpName = "ゲンシ" + jpName;
+
+            let jpAbility = "???";
+            if(res.abilities.length > 0) {
+                const ab = await fetch(res.abilities[0].ability.url).then(r => r.json());
+                jpAbility = (ab.names.find(n => n.language.name === "ja-Hrkt") || ab.names.find(n => n.language.name === "ja")).name;
+            }
+
+            currentPoke = { 
+                id: speciesRes.id, name: jpName, stats: res.stats.map(s => s.base_stat), 
+                type: res.types.map(t => typeTranslations[t.type.name] || t.type.name).join('/'),
+                ability: jpAbility, region: getRegionName(speciesRes.id),
+                img: res.sprites.other['official-artwork'].front_default || res.sprites.front_default
+            };
+
+            const statIds = ['h-val','a-val','b-val','c-val','d-val','s-val'];
+            let total = 0;
+            currentPoke.stats.forEach((v, i) => { document.getElementById(statIds[i]).innerText = v; total += v; });
+            document.getElementById('total-val').innerText = total;
+            document.getElementById('poke-img').src = currentPoke.img;
+            updateChart(currentPoke.stats);
+            toggleLoader(false);
+        } catch(e) { nextQuestion(); }
+    }
+
+    function isFinal(c, n) { if(c.species.name === n) return c.evolves_to.length === 0; for(let s of c.evolves_to) { let r = isFinal(s, n); if(r !== null) return r; } return null; }
+    function updateChart(s) {
+        const ctx = document.getElementById('statChart').getContext('2d');
+        if(myChart) myChart.destroy();
+        myChart = new Chart(ctx, {
+            type:'radar', data:{ labels:['A','B','S','D','C'], datasets:[{ data:[s[1],s[2],s[5],s[4],s[3]], backgroundColor:'rgba(78,204,163,0.4)', borderColor:'#4ecca3', borderWidth:2, pointRadius:0 }] },
+            options:{ scales:{ r:{ min:0, max:200, ticks:{display:false}, grid:{color:'rgba(255,255,255,0.1)'}, angleLines:{color:'rgba(255,255,255,0.2)'}, pointLabels:{color:'#bdc3c7', font:{size:9}} } }, plugins:{legend:{display:false}}, maintainAspectRatio:false }
+        });
+    }
+    function toggleLoader(s) { document.getElementById('loader').style.display = s ? "block" : "none"; }
+    function toggleHint(t) { if(!currentPoke) return; const el = document.getElementById(`hint-${t}`); el.innerText = el.innerText==="" ? currentPoke[t] : ""; }
+    function showResult(c) {
+        isAnswered = true; document.getElementById('gen-title').innerText = `全国図鑑 No. ${currentPoke.id}`;
+        document.getElementById('poke-img').style.display = "block"; document.getElementById('correct-name').innerText = currentPoke.name;
+        document.getElementById('next-btn').innerText = "次の問題へ"; document.getElementById('check-btn').disabled = true;
+        document.getElementById('feedback').innerHTML = c ? '<span style="color:#4ecca3;">正解！</span>' : '<span style="color:#e94560;">残念！</span>';
+    }
+    function checkAnswer() {
+        if(isAnswered) return; let i = document.getElementById('answer-input').value.trim().replace(/[ぁ-ん]/g, s => String.fromCharCode(s.charCodeAt(0) + 0x60));
+        showResult(i === currentPoke.name || i === currentPoke.name.split('(')[0]);
+    }
+    function handleNext() { if(!isAnswered) showResult(false); else nextQuestion(); }
+    function handleEnter() { if(!isAnswered) checkAnswer(); else handleNext(); }
+    nextQuestion();
+</script>
+</body>
+</html>
